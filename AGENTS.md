@@ -45,7 +45,9 @@ Football match prediction app: users join leagues, predict match scores and comp
 - `pnpm prisma:studio` - always use this wrapper, not `prisma studio` directly (see comment in `scripts/studio.ts`)
 - `pnpm sync:fixtures` - pull fixtures from the API and score finished predictions
 - `pnpm seed:ranking` - add fake players to the local DB (`--clean` removes them); refuses non-local hosts
-- No test runner yet: verify changes with `pnpm lint` and `pnpm build`
+- `pnpm test` - Vitest in watch mode; `pnpm test:run` - single run (config: `vitest.config.mts`)
+- Tests live in `__tests__/`, mirroring the project tree (`lib/date.ts` → `__tests__/lib/date.test.ts`)
+- Verify changes with `pnpm test:run`, `pnpm lint` and `pnpm build`
 
 ## Structure
 
