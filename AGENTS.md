@@ -66,6 +66,7 @@ Football match prediction app: users join leagues, predict match scores and comp
 - `components/ui/` - generated shadcn components; avoid manual edits
 - `scripts/` - tsx scripts run via pnpm scripts (load `.env` with `dotenv/config`)
 - `.agents/skills/` - Prisma and shadcn skills; most relevant: `prisma-client-api`, `prisma-cli`, `shadcn` (check `rules/base-vs-radix.md`)
+- `.claude/skills/tip-your-match-testing/` - how to write tests here: lib logic, server actions (mocks), components (RTL), DB integration, Playwright e2e guide
 
 ## Domain rules
 
