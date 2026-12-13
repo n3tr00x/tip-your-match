@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type { UserPrediction } from '@/lib/predictions/rules';
 import { prisma } from '@/lib/prisma';
 
