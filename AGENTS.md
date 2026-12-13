@@ -1,17 +1,3 @@
-<!-- intent-skills:start -->
-
-## Skill Loading
-
-Before editing files for a substantial task:
-
-- Run `pnpm dlx @tanstack/intent@latest list` from the workspace root to see available local skills.
-- If a listed skill matches the task, run `pnpm dlx @tanstack/intent@latest load <package>#<skill>` before changing files.
-- Use the loaded `SKILL.md` guidance while making the change.
-- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
-- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
-
-<!-- intent-skills:end -->
-
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
@@ -32,7 +18,8 @@ Football match prediction app: users join leagues, predict match scores and comp
 - Route protection lives in `proxy.ts` (Next 16 replacement for `middleware.ts`)
 - Prisma 7 + PostgreSQL via `@prisma/adapter-pg`; client is generated to `app/generated/prisma` (gitignored, regenerated on `postinstall`)
 - better-auth (`lib/auth.ts` server, `lib/auth-client.ts` client): email/password + Discord + Google
-- Tailwind v4, shadcn/ui on **Base UI, not Radix** (`components/ui`), lucide-react icons, zod v4, TanStack Table (ranking)
+- Tailwind v4, shadcn/ui on **Base UI, not Radix** (`components/ui`), lucide-react icons, zod v4
+- TanStack Table v9 (ranking): before changing it, read the skills shipped in `node_modules/@tanstack/react-table/skills/`
 - Fixtures come from football-data.org (`lib/football-api/`)
 - Deployed on Vercel
 
@@ -49,14 +36,15 @@ Football match prediction app: users join leagues, predict match scores and comp
 
 ## Structure
 
-- `app/(app)/` - authenticated pages (predictions, schedule, ranking, leagues, profile), each with its own `loading.tsx`
+- `app/(app)/` - authenticated pages: dashboard at `page.tsx`, features in `<feature>/`, each with its own `loading.tsx`
 - `app/login`, `app/register` - public auth pages
 - `app/api/cron/sync-fixtures` - cron endpoint, authorized with `Bearer CRON_SECRET`
 - `lib/actions/` - server actions (`'use server'`), one file per domain
-- `lib/<domain>/` (`leagues`, `predictions`, `profile`, `ranking`, `schedule`) - domain logic split into:
+- `lib/<domain>/` - domain logic; a domain has only the files it needs, from these roles:
   - `queries.ts` - Prisma reads, start with `import 'server-only'`
   - `rules.ts` - limits and business constants (shared by server validation and client inputs)
   - `schema.ts` - zod schemas reused in several places; `types.ts` - DTOs returned by queries
+  - other files hold pure helpers for one concern (e.g. `rounds.ts`, `format.ts`)
 - `lib/football-api/` - external API client, types and mappers to Prisma data; `sync-fixtures.ts` is shared by the cron route and the script
 - `lib/session.ts` - `requireSession()`; `lib/date.ts` - date formatters; `lib/utils.ts` - `cn()`, `requireEnvVariable()`
 - `lib/toasts/` - toast helpers per domain (`toast` from `components/ui/toast`)
@@ -77,12 +65,12 @@ Football match prediction app: users join leagues, predict match scores and comp
 - Prefer Server Components; add `'use client'` only when interactivity requires it
 - Every page and server action calls `requireSession()` even though `proxy.ts` guards routes
 - Server actions follow one shape (see `lib/actions/leagues.ts`, `predictions.ts`):
-- signature `(previousState: XFormState, formData: FormData)` with exported `XFormState = { success: boolean; errors?: string[] }`
-- validate with zod `safeParse` and return messages instead of throwing
-- wrap DB work in `try/catch`, `console.error` the cause and return a generic Polish error
-- call `redirect()` outside `try/catch` (it throws); call `refresh()` from `next/cache` after a successful mutation that stays on the page
-- clients use `useActionState` and render `state.errors` with `<FormErrors>`
-- `lib/actions/auth.ts` predates this shape; don't copy it
+  - signature `(previousState: XFormState, formData: FormData)` with exported `XFormState = { success: boolean; errors?: string[] }`
+  - validate with zod `safeParse` and return messages instead of throwing
+  - wrap DB work in `try/catch`, `console.error` the cause and return a generic Polish error
+  - call `redirect()` outside `try/catch` (it throws); call `refresh()` from `next/cache` after a successful mutation that stays on the page
+  - clients use `useActionState` and render `state.errors` with `<FormErrors>`
+  - `lib/actions/auth.ts` predates this shape; don't copy it
 - Import Prisma types from `@/app/generated/prisma/client` (or `/enums`, `/models`), never from `@prisma/client`
 - Use the `@/` import alias instead of relative `../` paths
 - Use `cn()` for conditional class names
