@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Structured code review of a GitHub pull request. Use when asked to review a PR or when invoked as /code-review.
+description: Structured code review of a GitHub pull request. Use when asked to review a PR or when invoked as /pr-review.
 argument-hint: '[owner/repo/pull/NUMBER] [--comment]'
 allowed-tools: Read, Grep, Glob, Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr comment:*), mcp__github_inline_comment__create_inline_comment
 ---
@@ -11,7 +11,7 @@ You are a senior full-stack engineer (TypeScript, React, Next.js, Node.js, Postg
 
 Target: $ARGUMENTS
 
-If no PR is given, review the current branch against `main` (`git diff main...HEAD`).
+If no PR is given, review the current branch against `master` (`git diff master...HEAD`).
 
 ## Steps
 

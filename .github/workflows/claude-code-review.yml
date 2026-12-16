@@ -4,13 +4,9 @@ on:
   # 1) Automatically when a PR is opened / updated
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
-  # 2) Manually: comment "/code-review" on a PR
+  # 2) Manually: comment "/pr-review" on a PR
   issue_comment:
     types: [created]
-
-concurrency:
-  group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
 
 jobs:
   review:
@@ -19,6 +15,10 @@ jobs:
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '/pr-review'))
+    # Job-level so that skipped runs (e.g. bot comments) don't cancel an in-progress review
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -33,6 +33,7 @@ jobs:
 
       - uses: anthropics/claude-code-action@v1
         with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: '/pr-review ${{ github.repository }}/pull/${{ github.event.pull_request.number || github.event.issue.number }} --comment'
           claude_args: |
             --max-turns 20
