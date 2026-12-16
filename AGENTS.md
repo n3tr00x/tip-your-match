@@ -32,7 +32,17 @@ Football match prediction app: users join leagues, predict match scores and comp
 - `pnpm prisma:studio` - always use this wrapper, not `prisma studio` directly (see comment in `scripts/studio.ts`)
 - `pnpm sync:fixtures` - pull fixtures from the API and score finished predictions
 - `pnpm seed:ranking` - add fake players to the local DB (`--clean` removes them); refuses non-local hosts
-- No test runner yet: verify changes with `pnpm lint` and `pnpm build`
+- `pnpm test` (watch) / `pnpm test:run` / `pnpm test:coverage` - Vitest; verify changes with `pnpm test:run`, `pnpm lint` and `pnpm build`
+
+## Tests
+
+- Vitest config in `vitest.config.mts` with two projects: `unit` (node: `__tests__/{lib,app}/**/*.test.ts`) and `components` (jsdom + React Testing Library: `__tests__/components/**/*.test.tsx`, setup in `__tests__/setup/jsdom.ts`)
+- Tests live in `__tests__/`, mirroring the source path (`lib/predictions/scoring.ts` → `__tests__/lib/predictions/scoring.test.ts`); shared factories in `__tests__/helpers/`
+- No database in tests: mock `@/lib/prisma`, `@/lib/session`, `@/lib/auth`, `next/cache`, `next/navigation`, `next/headers` and toasts with `vi.mock`; mocks are reset after each test (`mockReset`, `restoreMocks`)
+- Pin time with `vi.setSystemTime` (or pass `now`) for anything depending on the prediction lock or current round
+- Not covered by Vitest: `queries.ts` (needs a real DB) and async Server Components (pages)
+- Coverage (`pnpm test:coverage`) is informational: no thresholds, so it never fails the run
+- Node `^22.22.2` (`engines` in `package.json`, `.nvmrc`); jsdom and `@testing-library/jest-dom` need it
 
 ## Structure
 
