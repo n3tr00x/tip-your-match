@@ -41,6 +41,8 @@ Football match prediction app: users join leagues, predict match scores and comp
 - No database in tests: mock `@/lib/prisma`, `@/lib/session`, `@/lib/auth`, `next/cache`, `next/navigation`, `next/headers` and toasts with `vi.mock`; mocks are reset after each test (`mockReset`, `restoreMocks`)
 - Pin time with `vi.setSystemTime` (or pass `now`) for anything depending on the prediction lock or current round
 - Not covered by Vitest: `queries.ts` (needs a real DB) and async Server Components (pages)
+- Coverage (`pnpm test:coverage`) is informational: no thresholds, so it never fails the run
+- Node `^22.22.2` (`engines` in `package.json`, `.nvmrc`); jsdom and `@testing-library/jest-dom` need it
 
 ## Structure
 

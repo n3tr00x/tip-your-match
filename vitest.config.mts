@@ -6,17 +6,19 @@ export default defineConfig({
 	plugins: [react()],
 	resolve: {
 		tsconfigPaths: true,
-	},
-	test: {
 		alias: {
 			// Next.js resolves 'server-only' internally; outside Next it has to be stubbed.
 			'server-only': fileURLToPath(new URL('./__tests__/setup/server-only.ts', import.meta.url)),
 		},
+	},
+	test: {
 		// Reset vi.fn() state (calls and queued *Once values) and restore vi.spyOn() after each test.
 		mockReset: true,
 		restoreMocks: true,
 		unstubEnvs: true,
 		unstubGlobals: true,
+		// Coverage is informational (no thresholds). Pages (async Server Components) and
+		// queries.ts (need a real DB) are left out on purpose.
 		coverage: {
 			provider: 'v8',
 			include: ['lib/**', 'components/**', 'app/api/**'],
