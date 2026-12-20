@@ -19,7 +19,7 @@ export default async function PredictionsPage() {
 	const userId = session.user.id;
 
 	const { fixtures, currentMatchday } = await getSeasonFixtures(Number(season), now);
-	const currentRound = resolveCurrentRound(fixtures, currentMatchday, now);
+	const currentRound = resolveCurrentRound(fixtures, currentMatchday);
 	const { round, moved, awaitingDate } = getPredictableFixtures(fixtures, currentRound, now);
 
 	const combinedFixturesIds = [

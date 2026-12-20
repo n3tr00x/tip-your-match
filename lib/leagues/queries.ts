@@ -12,7 +12,7 @@ export async function getCurrentSeasonRound(now = new Date()) {
 	const seasonYear = Number(requireEnvVariable('FOOTBALL_API_SEASON'));
 	const { seasonId, fixtures, currentMatchday } = await getSeasonFixtures(seasonYear, now);
 
-	const round = resolveCurrentRound(fixtures, currentMatchday, now);
+	const round = resolveCurrentRound(fixtures, currentMatchday);
 
 	if (!seasonId || round === undefined) {
 		return null;
