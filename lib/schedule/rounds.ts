@@ -76,7 +76,9 @@ export function getCurrentRound(fixtures: Fixture[]): number | undefined {
 }
 
 // The API's matchday lags behind finished rounds, so the computed round may move ahead of it;
-// the API value still wins when the computed round gets stuck behind it.
+// the API value still wins when the computed round gets stuck behind it (e.g. a stale fixture
+// left as SCHEDULED/LIVE after sync). Math.max intentionally lets the API push the round ahead
+// even when earlier on-schedule fixtures are still unfinished.
 export function resolveCurrentRound(fixtures: Fixture[], currentMatchday: number | undefined) {
 	const computedRound = getCurrentRound(fixtures);
 	const isKnownRound =

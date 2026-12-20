@@ -159,6 +159,39 @@ describe('getCurrentRound', () => {
 
 		expect(getCurrentRound(fixtures)).toBe(1);
 	});
+
+	it('does not wait for a fixture rescheduled earlier than its round window', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, -14) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(2);
+	});
+
+	it('keeps the round open while a past-due fixture is still SCHEDULED or LIVE', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'LIVE' }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(1);
+	});
+
+	it('uses the later fixture as the median of a two-fixture round', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, 5) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		// The earlier fixture is more than 3 days from the upper median, so it drops out,
+		// but the later one is on schedule and unfinished, so the round stays open.
+		expect(getCurrentRound(fixtures)).toBe(1);
+	});
 });
 
 describe('resolveCurrentRound', () => {
@@ -174,6 +207,23 @@ describe('resolveCurrentRound', () => {
 
 	it('follows the API matchday when it is ahead of the computed round', () => {
 		expect(resolveCurrentRound(fixtures, 3)).toBe(3);
+	});
+
+	it('lets the API matchday overtake a round held open by a stale fixture', () => {
+		const stale = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'SCHEDULED' }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(resolveCurrentRound(stale, undefined)).toBe(1);
+		expect(resolveCurrentRound(stale, 2)).toBe(2);
+	});
+
+	it('keeps the API matchday when its round has no playable fixtures', () => {
+		const postponed = [createFixture({ round: 2, status: 'POSTPONED' })];
+
+		expect(resolveCurrentRound(postponed, 2)).toBe(2);
 	});
 
 	it('falls back to computing the round for an unknown or missing matchday', () => {
