@@ -2,6 +2,9 @@ import type { Fixture } from '@/app/generated/prisma/client';
 
 import { isFixtureOpenForPrediction } from '@/lib/predictions/rules';
 
+export const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const ROUND_WINDOW_IN_MS = 3 * DAY_IN_MS;
+
 export type Round = {
 	round: number;
 	fixtures: Fixture[];
@@ -32,44 +35,60 @@ export function groupFixturesByRound(fixtures: Fixture[]) {
 	})).sort((a, b) => a.round - b.round);
 }
 
-export function getCurrentRound(fixtures: Fixture[], now = new Date()): number | undefined {
-	const playable = fixtures.filter(isPlayable);
-	const roundNumbers = playable.map((fixture) => fixture.round);
+function getMedianKickoff(fixtures: Fixture[]) {
+	const kickoffs = fixtures
+		.filter(isPlayable)
+		.map((fixture) => fixture.kickoff.getTime())
+		.sort((a, b) => a - b);
 
-	if (roundNumbers.length === 0) {
-		return undefined;
-	}
-
-	const startedRounds = playable
-		.filter((fixture) => fixture.kickoff <= now)
-		.map((fixture) => fixture.round);
-
-	if (startedRounds.length === 0) {
-		return Math.min(...roundNumbers);
-	}
-
-	const lastStartedRound = Math.max(...startedRounds);
-	const isLastStartedRoundFinished = playable
-		.filter((fixture) => fixture.round === lastStartedRound)
-		.every((fixture) => fixture.status === 'FINISHED');
-	const nextRound = lastStartedRound + 1;
-
-	if (isLastStartedRoundFinished && roundNumbers.includes(nextRound)) {
-		return nextRound;
-	}
-
-	return lastStartedRound;
+	return kickoffs.length > 0 ? kickoffs[Math.floor(kickoffs.length / 2)] : undefined;
 }
 
-export function resolveCurrentRound(
-	fixtures: Fixture[],
-	currentMatchday: number | undefined,
-	now = new Date(),
-) {
+// A fixture is "on schedule" when it is played within the window around its round's median kickoff;
+// fixtures rescheduled further away (earlier or later) are treated as moved.
+export function createOnScheduleCheck(fixtures: Fixture[]) {
+	const medians = new Map(
+		groupFixturesByRound(fixtures).map((round) => [round.round, getMedianKickoff(round.fixtures)]),
+	);
+
+	return (fixture: Pick<Fixture, 'round' | 'kickoff'>) => {
+		const median = medians.get(fixture.round);
+
+		return (
+			median === undefined || Math.abs(fixture.kickoff.getTime() - median) <= ROUND_WINDOW_IN_MS
+		);
+	};
+}
+
+// The current round is the lowest round with an unfinished playable fixture played on schedule,
+// so it moves on as soon as the round's last match ends and moved fixtures neither block nor skip it.
+export function getCurrentRound(fixtures: Fixture[]): number | undefined {
+	const isOnSchedule = createOnScheduleCheck(fixtures);
+	const rounds = groupFixturesByRound(
+		fixtures.filter((fixture) => isPlayable(fixture) && isOnSchedule(fixture)),
+	);
+
+	const firstOpenRound = rounds.find((round) =>
+		round.fixtures.some((fixture) => fixture.status !== 'FINISHED'),
+	);
+
+	return firstOpenRound?.round ?? rounds.at(-1)?.round;
+}
+
+// The API's matchday lags behind finished rounds, so the computed round may move ahead of it;
+// the API value still wins when the computed round gets stuck behind it (e.g. a stale fixture
+// left as SCHEDULED/LIVE after sync). Math.max intentionally lets the API push the round ahead
+// even when earlier on-schedule fixtures are still unfinished.
+export function resolveCurrentRound(fixtures: Fixture[], currentMatchday: number | undefined) {
+	const computedRound = getCurrentRound(fixtures);
 	const isKnownRound =
 		currentMatchday !== undefined && fixtures.some((fixture) => fixture.round === currentMatchday);
 
-	return isKnownRound ? currentMatchday : getCurrentRound(fixtures, now);
+	if (!isKnownRound) {
+		return computedRound;
+	}
+
+	return computedRound === undefined ? currentMatchday : Math.max(currentMatchday, computedRound);
 }
 
 export function isRoundCompleted(round: Round) {

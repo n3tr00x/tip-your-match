@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FixtureStatus } from '@/app/generated/prisma/enums';
 
 import {
+	createOnScheduleCheck,
 	getCurrentRound,
 	getLastCompletedRound,
 	getNextFixture,
@@ -21,6 +22,8 @@ import { createFixture } from '@/__tests__/helpers/fixtures';
 const NOW = new Date('2026-08-20T12:00:00Z');
 const PAST = new Date('2026-08-10T15:00:00Z');
 const FUTURE = new Date('2026-08-25T15:00:00Z');
+const daysAfter = (date: Date, days: number) =>
+	new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 
 function round(number: number, statuses: FixtureStatus[]): Round {
 	return {
@@ -58,10 +61,25 @@ describe('groupFixturesByRound', () => {
 	});
 });
 
+describe('createOnScheduleCheck', () => {
+	it('accepts fixtures within 3 days of the round median and rejects the rest', () => {
+		const a = createFixture({ round: 1, kickoff: PAST });
+		const b = createFixture({ round: 1, kickoff: PAST });
+		const nextDay = createFixture({ round: 1, kickoff: daysAfter(PAST, 1) });
+		const twoWeeksLater = createFixture({ round: 1, kickoff: daysAfter(PAST, 14) });
+
+		const isOnSchedule = createOnScheduleCheck([a, b, nextDay, twoWeeksLater]);
+
+		expect(isOnSchedule(a)).toBe(true);
+		expect(isOnSchedule(nextDay)).toBe(true);
+		expect(isOnSchedule(twoWeeksLater)).toBe(false);
+	});
+});
+
 describe('getCurrentRound', () => {
 	it('returns undefined when there are no playable fixtures', () => {
-		expect(getCurrentRound([], NOW)).toBeUndefined();
-		expect(getCurrentRound([createFixture({ status: 'POSTPONED' })], NOW)).toBeUndefined();
+		expect(getCurrentRound([])).toBeUndefined();
+		expect(getCurrentRound([createFixture({ status: 'POSTPONED' })])).toBeUndefined();
 	});
 
 	it('returns the lowest round when nothing has started yet', () => {
@@ -70,7 +88,7 @@ describe('getCurrentRound', () => {
 			createFixture({ round: 1, kickoff: FUTURE }),
 		];
 
-		expect(getCurrentRound(fixtures, NOW)).toBe(1);
+		expect(getCurrentRound(fixtures)).toBe(1);
 	});
 
 	it('returns the last started round while it is still in progress', () => {
@@ -80,7 +98,7 @@ describe('getCurrentRound', () => {
 			createFixture({ round: 2, kickoff: FUTURE }),
 		];
 
-		expect(getCurrentRound(fixtures, NOW)).toBe(1);
+		expect(getCurrentRound(fixtures)).toBe(1);
 	});
 
 	it('moves on to the next round once the last started round is finished', () => {
@@ -89,13 +107,13 @@ describe('getCurrentRound', () => {
 			createFixture({ round: 2, kickoff: FUTURE }),
 		];
 
-		expect(getCurrentRound(fixtures, NOW)).toBe(2);
+		expect(getCurrentRound(fixtures)).toBe(2);
 	});
 
 	it('stays on the last round when there is no next round', () => {
 		const fixtures = [createFixture({ round: 38, kickoff: PAST, status: 'FINISHED' })];
 
-		expect(getCurrentRound(fixtures, NOW)).toBe(38);
+		expect(getCurrentRound(fixtures)).toBe(38);
 	});
 
 	it('ignores postponed fixtures when deciding whether a round is finished', () => {
@@ -105,7 +123,74 @@ describe('getCurrentRound', () => {
 			createFixture({ round: 2, kickoff: FUTURE }),
 		];
 
-		expect(getCurrentRound(fixtures, NOW)).toBe(2);
+		expect(getCurrentRound(fixtures)).toBe(2);
+	});
+
+	it('does not wait for a fixture rescheduled far beyond its round', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, 14) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(2);
+	});
+
+	it('waits for a fixture shifted within the round window', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, 1) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(1);
+	});
+
+	it('does not jump ahead when a later round fixture is played early', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'LIVE' }),
+			createFixture({ round: 4, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 4, kickoff: FUTURE }),
+			createFixture({ round: 4, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(1);
+	});
+
+	it('does not wait for a fixture rescheduled earlier than its round window', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, -14) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(2);
+	});
+
+	it('keeps the round open while a past-due fixture is still SCHEDULED or LIVE', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'LIVE' }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(getCurrentRound(fixtures)).toBe(1);
+	});
+
+	it('uses the later fixture as the median of a two-fixture round', () => {
+		const fixtures = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: daysAfter(PAST, 5) }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		// The earlier fixture is more than 3 days from the upper median, so it drops out,
+		// but the later one is on schedule and unfinished, so the round stays open.
+		expect(getCurrentRound(fixtures)).toBe(1);
 	});
 });
 
@@ -113,15 +198,37 @@ describe('resolveCurrentRound', () => {
 	const fixtures = [
 		createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
 		createFixture({ round: 2, kickoff: FUTURE }),
+		createFixture({ round: 3, kickoff: daysAfter(FUTURE, 7) }),
 	];
 
-	it('trusts the API matchday when it matches a known round', () => {
-		expect(resolveCurrentRound(fixtures, 1, NOW)).toBe(1);
+	it('moves past a stale API matchday once its round is finished', () => {
+		expect(resolveCurrentRound(fixtures, 1)).toBe(2);
+	});
+
+	it('follows the API matchday when it is ahead of the computed round', () => {
+		expect(resolveCurrentRound(fixtures, 3)).toBe(3);
+	});
+
+	it('lets the API matchday overtake a round held open by a stale fixture', () => {
+		const stale = [
+			createFixture({ round: 1, kickoff: PAST, status: 'FINISHED' }),
+			createFixture({ round: 1, kickoff: PAST, status: 'SCHEDULED' }),
+			createFixture({ round: 2, kickoff: FUTURE }),
+		];
+
+		expect(resolveCurrentRound(stale, undefined)).toBe(1);
+		expect(resolveCurrentRound(stale, 2)).toBe(2);
+	});
+
+	it('keeps the API matchday when its round has no playable fixtures', () => {
+		const postponed = [createFixture({ round: 2, status: 'POSTPONED' })];
+
+		expect(resolveCurrentRound(postponed, 2)).toBe(2);
 	});
 
 	it('falls back to computing the round for an unknown or missing matchday', () => {
-		expect(resolveCurrentRound(fixtures, 99, NOW)).toBe(2);
-		expect(resolveCurrentRound(fixtures, undefined, NOW)).toBe(2);
+		expect(resolveCurrentRound(fixtures, 99)).toBe(2);
+		expect(resolveCurrentRound(fixtures, undefined)).toBe(2);
 	});
 });
 
